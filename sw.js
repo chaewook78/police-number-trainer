@@ -1,5 +1,73 @@
-const CACHE='police-number-trainer-v2';
-const FILES=["./", "./index.html", "./manifest.webmanifest", "./assets/icon-192.png", "./assets/icon-512.png", "./assets/page-01.jpg", "./assets/page-02.jpg", "./assets/page-03.jpg", "./assets/page-04.jpg", "./assets/page-05.jpg", "./assets/page-06.jpg", "./assets/page-07.jpg", "./assets/page-08.jpg", "./assets/page-09.jpg", "./assets/page-10.jpg", "./assets/page-11.jpg", "./assets/page-12.jpg", "./assets/page-13.jpg", "./assets/page-14.jpg", "./assets/page-15.jpg", "./assets/page-16.jpg", "./assets/page-17.jpg", "./assets/page-18.jpg", "./assets/page-19.jpg", "./assets/page-20.jpg", "./assets/page-21.jpg", "./assets/page-22.jpg", "./assets/page-23.jpg", "./assets/page-24.jpg", "./assets/page-25.jpg", "./assets/page-26.jpg", "./assets/page-27.jpg", "./assets/2027-after-publication-supplement.pdf", "./assets/filgi-note-supplement.pdf"];
-self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(FILES))));
-self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k!==CACHE).map(k=>caches.delete(k))))));
-self.addEventListener('fetch',e=>{if(e.request.method!=='GET')return;e.respondWith(caches.match(e.request).then(cached=>cached||fetch(e.request).then(r=>{const copy=r.clone();caches.open(CACHE).then(c=>c.put(e.request,copy));return r;}).catch(()=>caches.match('./index.html'))));});
+const CACHE = 'police-number-trainer-v4';
+const FILES = [
+  './', './index.html', './manifest.webmanifest',
+  './assets/icon-192.png', './assets/icon-512.png',
+  './assets/original-number-summary.pdf',
+  './assets/2027-after-publication-supplement.pdf',
+  './assets/filgi-note-supplement.pdf',
+  ...Array.from({length: 27}, (_, i) => `./assets/page-${String(i + 1).padStart(2, '0')}.jpg`)
+];
+
+self.addEventListener('install', event => {
+  event.waitUntil((async () => {
+    const cache = await caches.open(CACHE);
+    await Promise.all(FILES.map(async path => {
+      try {
+        const request = new Request(new URL(path, self.registration.scope), {cache: 'reload'});
+        const response = await fetch(request);
+        if (response.ok) await cache.put(request, response);
+      } catch (_) {
+        // One missing asset must not prevent the app shell from installing.
+      }
+    }));
+    await self.skipWaiting();
+  })());
+});
+
+self.addEventListener('activate', event => {
+  event.waitUntil((async () => {
+    const keys = await caches.keys();
+    await Promise.all(keys.filter(key => key.startsWith('police-number-trainer-') && key !== CACHE).map(key => caches.delete(key)));
+    await self.clients.claim();
+  })());
+});
+
+self.addEventListener('fetch', event => {
+  if (event.request.method !== 'GET') return;
+  const url = new URL(event.request.url);
+  if (url.origin !== self.location.origin) return;
+
+  if (url.pathname.includes('/assets/')) {
+    event.respondWith((async () => {
+      const cached = await caches.match(event.request);
+      if (cached) return cached;
+      try {
+        const response = await fetch(event.request);
+        if (response.ok) {
+          const cache = await caches.open(CACHE);
+          await cache.put(event.request, response.clone());
+        }
+        return response;
+      } catch (_) {
+        return new Response('원문 파일을 불러오지 못했습니다. 연결 상태와 GitHub assets 폴더를 확인해 주세요.', {
+          status: 404,
+          headers: {'Content-Type': 'text/plain; charset=utf-8'}
+        });
+      }
+    })());
+    return;
+  }
+
+  if (event.request.mode === 'navigate') {
+    event.respondWith((async () => {
+      try {
+        const response = await fetch(event.request);
+        const cache = await caches.open(CACHE);
+        await cache.put('./index.html', response.clone());
+        return response;
+      } catch (_) {
+        return (await caches.match('./index.html')) || Response.error();
+      }
+    })());
+  }
+});
