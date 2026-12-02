@@ -1,10 +1,8 @@
-const CACHE = 'police-number-trainer-v4';
+const CACHE = 'police-number-trainer-v9';
 const FILES = [
   './', './index.html', './manifest.webmanifest',
   './assets/icon-192.png', './assets/icon-512.png',
   './assets/original-number-summary.pdf',
-  './assets/2027-after-publication-supplement.pdf',
-  './assets/filgi-note-supplement.pdf',
   ...Array.from({length: 27}, (_, i) => `./assets/page-${String(i + 1).padStart(2, '0')}.jpg`)
 ];
 
@@ -17,7 +15,7 @@ self.addEventListener('install', event => {
         const response = await fetch(request);
         if (response.ok) await cache.put(request, response);
       } catch (_) {
-        // One missing asset must not prevent the app shell from installing.
+        // A missing optional page image must not prevent the app shell from installing.
       }
     }));
     await self.skipWaiting();
